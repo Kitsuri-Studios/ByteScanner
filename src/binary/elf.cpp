@@ -144,13 +144,13 @@ void parseRelr(Binary& bin, std::span<const uint8_t> bytes, size_t off, size_t s
 			markVaReloc(bin, addr, wsz);
 			addr += wsz;
 		} else {
-			uint64_t bits = w >> 1;
-			while (bits) {
-				if (bits & 1)
-					markVaReloc(bin, addr, wsz);
-				bits >>= 1;
-				addr += wsz;
+			const size_t slots = wsz * 8 - 1;
+			for (size_t b = 0; b < slots; b++) {
+				if ((w >> (b + 1)) & 1)
+					markVaReloc(bin, addr + b * wsz, wsz);
 			}
+			// a bitmap always covers every slot even when its top bits are clear
+			addr += slots * wsz;
 		}
 	}
 }
