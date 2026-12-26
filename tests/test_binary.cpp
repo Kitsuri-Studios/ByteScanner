@@ -117,3 +117,41 @@ TEST(Binary, RawAndArchName) {
 	CHECK(parseArch("arm64") == Arch::Arm64);
 	CHECK_EQ(std::string(archName(Arch::X64)), std::string("x86_64"));
 }
+
+TEST(Binary, RelrBitmapAdvance) {
+	// one load segment at va 0 with a .relr.dyn at 0x100 and data at 0x200
+	std::vector<uint8_t> b(0x800, 0);
+	auto w16 = [&](size_t o, uint16_t v) { storeLe<uint16_t>(b.data() + o, v); };
+	auto w32 = [&](size_t o, uint32_t v) { storeLe<uint32_t>(b.data() + o, v); };
+	auto w64 = [&](size_t o, uint64_t v) { storeLe<uint64_t>(b.data() + o, v); };
+	const uint8_t ident[7] = {0x7F, 'E', 'L', 'F', 2, 1, 1};
+	std::memcpy(b.data(), ident, sizeof(ident));
+	w16(16, 3);
+	w16(18, 183);
+	w32(20, 1);
+	w64(32, 64);
+	w64(40, 0x700);
+	w16(52, 64);
+	w16(54, 56);
+	w16(56, 1);
+	w16(58, 64);
+	w16(60, 1);
+	w32(64, 1);
+	w32(68, 6);
+	w64(96, b.size());
+	w64(104, b.size());
+	w32(0x700 + 4, 19);
+	w64(0x700 + 16, 0x100);
+	w64(0x700 + 24, 0x100);
+	w64(0x700 + 32, 24);
+	// address 0x200 then two bitmaps that only set their first slot
+	w64(0x100, 0x200);
+	w64(0x108, 3);
+	w64(0x110, 3);
+	Binary elf = Binary::loadBytes(b);
+	CHECK(elf.isRelocByte(0x200));
+	CHECK(elf.isRelocByte(0x208));
+	// the second bitmap starts 63 words after the first one
+	CHECK(!elf.isRelocByte(0x210));
+	CHECK(elf.isRelocByte(0x208 + 63 * 8));
+}
